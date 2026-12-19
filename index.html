@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>index.html - الأرض لنا</title>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>گاعي وأدافع عنها 🌎</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{
@@ -61,6 +61,16 @@ button.sm{padding:6px 10px;font-size:13px;width:auto;margin:0}
 .home-head p{margin:4px 0 0;opacity:.75;font-size:15px}
 .divider{border:0;border-top:1px solid var(--ln);margin:14px 0}
 .edit-box{padding:8px;border-radius:10px;background:var(--ac-soft);border:1px dashed var(--ac);display:flex;flex-direction:column;gap:6px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.topbar h1{margin:0;font-size:23px}
+.mute-btn{width:auto;margin:0;padding:7px 11px;font-size:13px;border-radius:999px;white-space:nowrap}
+.x{position:relative;overflow:hidden;text-shadow:0 1px 3px rgba(0,0,0,.78)}
+.x::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08),rgba(0,0,0,.4));pointer-events:none}
+.x b,.x span{position:relative;z-index:1}
+.x.k{border-color:#fff;box-shadow:0 0 0 3px var(--ac),0 0 0 5px #e6b84c;outline:2px dashed #fff;outline-offset:-5px}
+.x.h{box-shadow:0 0 0 4px #f3c652,0 0 22px rgba(243,198,82,.85);transform:scale(1.06);opacity:1;z-index:2}
+.t .low{border-color:var(--bad);animation:pulseWarn .75s ease-in-out infinite}
+@keyframes pulseWarn{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
 </style></head><body><div id="a"></div><canvas id="fx"></canvas>
 <script>
 // ===== إعداد: رابط قاعدة بيانات Firebase وملف الأسئلة =====
@@ -73,10 +83,15 @@ const DIM=n=>n<=2?[2,1]:n<=4?[2,2]:n<=6?[3,2]:n<=9?[3,3]:n<=12?[4,3]:n<=16?[4,4]
 const SV={".sv":"timestamp"},now=()=>Date.now()+off;
 const DUEL_SEC=45;
 let room,me=ls('fid')||ls('fid',Math.random().toString(36).slice(2,8)),S=null,off=0,Q={},GROUPS={},ALL=[],last='',es,poll,anim=0,sent=0,busy=0,again_=0;
-let myMain='',editingPlayer='',lastTickSec=null,introPlayed=false;
+let myMain='',editingPlayer='',lastTickSec=null,introPlayed=false,muted=ls('muted')==='1',lastSfxAt=0;
 
-// ألوان مربعات هادئة ومريحة للعين
-const col=i=>`hsl(${(Object.keys(S.p||{}).sort().indexOf(i)*53+155)%360},34%,36%)`;
+// لوحة ألوان متباعدة وعالية التباين لتمييز اللاعبين بوضوح على الموبايل
+const PALETTE=['#2b6cb0','#2f855a','#b7791f','#9b2c2c','#6b46c1','#0f766e','#c05621','#374151','#be185d','#4d7c0f','#4338ca','#0369a1'];
+const col=i=>{
+  const idx=Math.max(0,Object.keys(S.p||{}).sort().indexOf(i));
+  if(idx<PALETTE.length)return PALETTE[idx];
+  return `hsl(${(idx*67+35)%360},52%,38%)`;
+};
 const msg=t=>{const e=$('m');if(e)e.textContent=t};
 const api=(m,p,b)=>fetch(`${DB}/floor/${room}${p}.json`,{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>{if(!r.ok)throw 0;return r.json()});
 const send=o=>api('PATCH','',o).then(tick).catch(()=>alert('تعذّر الاتصال'));
@@ -88,46 +103,75 @@ const catLabel=c=>{if(!c)return '';const [m,s]=c.split('::');return s&&s!=='عا
 // ---- محرك الأصوات (Web Audio API)
 let AC;
 const au=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext);if(AC.state==='suspended')AC.resume();return AC};
-function tone(freq,dur,type='sine',vol=0.16,delay=0,slideTo=null){
+function canSfx(minGap=60,force=false){
+  if(muted)return false;
+  const t=Date.now();
+  if(!force && t-lastSfxAt<minGap)return false;
+  lastSfxAt=t;return true;
+}
+function toggleMute(){
+  muted=!muted;
+  ls('muted',muted?'1':'0');
+  if(!muted){lastSfxAt=0;tone(587.3,0.11,'triangle',0.12,0);}
+  render();
+}
+function tone(freq,dur,type='sine',vol=0.14,delay=0,slideTo=null){
+  if(muted)return;
   try{
     const c=au(),t=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();
     o.type=type;o.frequency.setValueAtTime(freq,t);
     if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
     g.gain.setValueAtTime(0.0001,t);
-    g.gain.linearRampToValueAtTime(vol,t+0.015);
+    g.gain.linearRampToValueAtTime(vol,t+0.014);
     g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
     o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+0.02);
   }catch(e){}
 }
 // صوت افتتاحي درامي مستوحى من برامج المسابقات التلفزيونية (The Floor)
 function sfxIntro(){
-  // ضربة عميقة (Sub-bass pulse)
-  tone(65.4,0.9,'sawtooth',0.14,0,48);
-  tone(98.0,0.7,'triangle',0.18,0);
-  // تدرج صاعد مشوّق
-  [130.8,196.0,261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.28,'triangle',0.14,0.12+i*0.09));
-  // ختمة مشرقة
-  tone(523.3,0.65,'triangle',0.2,0.72);
-  tone(659.3,0.65,'sine',0.16,0.72);
-  tone(784.0,0.75,'triangle',0.18,0.72);
+  if(!canSfx(400,true))return;
+  tone(65.4,0.85,'triangle',0.12,0,48);
+  tone(98.0,0.65,'sine',0.14,0);
+  [130.8,196.0,261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.25,'triangle',0.11,0.12+i*0.09));
+  tone(523.3,0.6,'triangle',0.14,0.72);
+  tone(659.3,0.6,'sine',0.12,0.72);
+  tone(784.0,0.7,'triangle',0.13,0.72);
 }
 // 1- بداية اللعبة
-function sfxStart(){[261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.22,'triangle',0.18,i*0.11))}
+function sfxStart(){if(!canSfx(250,true))return;[261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.2,'triangle',0.14,i*0.11))}
 // 2- إجابة صحيحة
-function sfxCorrect(){tone(523.25,0.12,'triangle',0.2,0);tone(659.25,0.14,'triangle',0.2,0.09);tone(783.99,0.26,'triangle',0.22,0.18)}
+function sfxCorrect(){if(!canSfx(120,true))return;tone(523.25,0.11,'triangle',0.15,0);tone(659.25,0.13,'triangle',0.15,0.09);tone(783.99,0.24,'triangle',0.16,0.18)}
 // 3- إجابة خاطئة
-function sfxWrong(){tone(220,0.16,'sawtooth',0.13,0,150);tone(165,0.24,'sawtooth',0.13,0.14,110)}
+function sfxWrong(){if(!canSfx(120,true))return;tone(220,0.15,'triangle',0.12,0,155);tone(165,0.22,'sine',0.11,0.14,115)}
 // 4- التخطي (باس)
-function sfxPass(){tone(420,0.12,'sine',0.15,0,260);tone(280,0.16,'sine',0.13,0.09,190)}
+function sfxPass(){if(!canSfx(120,true))return;tone(420,0.11,'sine',0.12,0,260);tone(280,0.15,'sine',0.11,0.09,190)}
 // 5- الفوز
-function sfxWin(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,0.32,'triangle',0.22,i*0.14));tone(783.99,0.5,'sine',0.16,0.58);tone(1046.5,0.75,'triangle',0.24,0.62)}
-// 6- صوت تك تك الساعة في كل ثانية
+function sfxWin(){if(!canSfx(300,true))return;[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,0.3,'triangle',0.16,i*0.14));tone(783.99,0.45,'sine',0.12,0.58);tone(1046.5,0.7,'triangle',0.17,0.62)}
+// 6- صوت تك تك الساعة في كل ثانية (أنعم في آخر 10 ثوانٍ)
 function sfxTick(urgent){
+  if(!canSfx(180))return;
   if(urgent){
-    tone(1080,0.05,'square',0.08,0,820);
+    tone(880,0.045,'triangle',0.075,0,700);
+    tone(1046,0.045,'sine',0.06,0.065,840);
   }else{
-    tone(760,0.04,'sine',0.06,0,600);
+    tone(720,0.04,'sine',0.05,0,580);
   }
+}
+// 7- نقرة إضاءة المربع أثناء الاختيار العشوائي
+function sfxSpinHit(finalHit=false){
+  if(!canSfx(55))return;
+  if(finalHit){
+    tone(660,0.14,'triangle',0.16,0,880);
+    tone(880,0.26,'sine',0.15,0.08,1046);
+  }else{
+    tone(540,0.045,'triangle',0.08,0,680);
+  }
+}
+// 8- صوت طرد/خروج هادئ ومحايد
+function sfxKick(){
+  if(!canSfx(200,true))return;
+  tone(310,0.12,'sine',0.09,0,220);
+  tone(210,0.15,'sine',0.07,0.09,165);
 }
 
 // تشغيل الصوت الافتتاحي عند فتح اللعبة أو أول تفاعل (لتجاوز سياسة المتصفح لمنع التشغيل التلقائي)
@@ -166,9 +210,12 @@ async function loadQ(){
 // ---- الصفحة الرئيسية الاحترافية
 function home(m){
   A.innerHTML=`
-    <div class="home-head">
-      <h1>🧩 الأرض لنا</h1>
-      <p>لعبة التحدّي والمعرفة المباشرة</p>
+    <div class="topbar">
+      <h1>🌎 گاعي وأدافع عنها</h1>
+      <button class="sec mute-btn" onclick="toggleMute()">${muted?'🔇 مكتوم':'🔊 الصوت'}</button>
+    </div>
+    <div class="home-head" style="margin-top:4px">
+      <p>مواجهة التخصصات على الشبكة</p>
     </div>
     <div class="c">
       <input id="nm" placeholder="اسمك" maxlength="20" autocomplete="name">
@@ -252,8 +299,8 @@ function spin(){
   render();const k=S.spin.k,w=S.C.findIndex(x=>x.o==S.spin.w),wp=S.spin.w,live=S.C.map((x,i)=>x.o?i:-1).filter(i=>i>=0),t0=Date.now();anim=k;
   (function f(){
     if(anim!=k)return;const e=Date.now()-t0,g=$('g');if(!g)return;
-    if(e>=5000){g.innerHTML=gridH(w);if(S.host==me)setTimeout(()=>send({st:'chal',cur:wp,stk:0}),300);return}
-    g.innerHTML=gridH(live[Math.random()*live.length|0]);setTimeout(f,e<3000?90:90+(e-3000)*.22);
+    if(e>=5000){g.innerHTML=gridH(w);sfxSpinHit(true);if(S.host==me)setTimeout(()=>send({st:'chal',cur:wp,stk:0}),300);return}
+    g.innerHTML=gridH(live[Math.random()*live.length|0]);sfxSpinHit(false);setTimeout(f,e<3000?90:90+(e-3000)*.22);
   })();
 }
 
@@ -356,6 +403,7 @@ function kickPlayer(pid){
   const target=S.p[pid];
   if(!target)return;
   if(!confirm(`هل تريد طرد المتسابق «${target.n}» من الغرفة؟`))return;
+  sfxKick();
   if(S.st==='lobby'){
     send({['p/'+pid]:null});
   }else{
@@ -385,7 +433,7 @@ function closeRoom(){if(confirm('إغلاق الغرفة وحذفها؟'))api('D
 
 function render(){
   const host=S.host==me,p=S.p||{},allIds=allPlayers(),ps=pl(),st=S.st;
-  let h=`<h1>🧩 الأرض لنا</h1><p class="note">الغرفة <b>${room}</b> · ${allIds.length} داخل الغرفة · ${ps.length} جاهز</p>`;
+  let h=`<div class="topbar"><h1>🌎 گاعي وأدافع عنها</h1><button class="sec mute-btn" onclick="toggleMute()">${muted?'🔇 مكتوم':'🔊 الصوت'}</button></div><p class="note">الغرفة <b>${room}</b> · ${allIds.length} داخل الغرفة · ${ps.length} جاهز</p>`;
   if(st=='lobby'){
     const tk={};ps.forEach(i=>tk[p[i].c]=i);
     const activeIds=contestants();
