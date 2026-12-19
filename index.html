@@ -81,7 +81,8 @@ const msg=t=>{const e=$('m');if(e)e.textContent=t};
 const api=(m,p,b)=>fetch(`${DB}/floor/${room}${p}.json`,{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>{if(!r.ok)throw 0;return r.json()});
 const send=o=>api('PATCH','',o).then(tick).catch(()=>alert('تعذّر الاتصال'));
 const allPlayers=()=>Object.keys(S.p||{});
-const pl=()=>Object.keys(S.p||{}).filter(i=>S.p[i].c);
+const contestants=()=>Object.keys(S.p||{}).filter(i=>!(S.p[i].adm && S.p[i].play===0));
+const pl=()=>contestants().filter(i=>S.p[i].c);
 const catLabel=c=>{if(!c)return '';const [m,s]=c.split('::');return s&&s!=='عام'?`${m} · ${s}`:m};
 
 // ---- محرك الأصوات (Web Audio API)
@@ -192,7 +193,7 @@ async function enter(nw){
     au();
     if(!introPlayed){introPlayed=true;sfxIntro();}
     await loadQ();
-    if(nw)await api('PUT','',{host:me,st:'lobby',p:{[me]:{n,adm:1}}});
+    if(nw)await api('PUT','',{host:me,st:'lobby',p:{[me]:{n,adm:1,play:1}}});
     else{const r=await api('GET','');if(!r)return msg('الغرفة غير موجودة');await api('PATCH','/p/'+me,{n})}
     const t0=Date.now(),sv=await api('PUT','/clk/'+me,SV);off=sv-(t0+Date.now())/2;
     location.hash=room;clearInterval(poll);if(es)es.close();poll=setInterval(tick,4000);
@@ -330,7 +331,13 @@ setInterval(()=>{
 
 // ---- إدارة الاختيار المباشر للمتسابق + صلاحيات الأدمن (تعديل تخصص + طرد)
 function setMyMain(m){myMain=(myMain===m?'':m);render()}
+function setAdminPlay(val){
+  const patch={['p/'+me+'/play']:val};
+  if(val===0) patch['p/'+me+'/c']=null;
+  send(patch);
+}
 function pc(catKey){
+  if(S.st!=='lobby')return alert('لا يمكن تغيير التخصص بعد بداية المسابقة.');
   // منع حجز فرع اختاره لاعب آخر
   const takenBy=Object.keys(S.p||{}).find(id=>id!==me && S.p[id].c===catKey);
   if(takenBy)return alert('هذا الفرع محجوز من قِبل متسابق آخر.');
@@ -338,6 +345,7 @@ function pc(catKey){
 }
 function toggleEdit(id){editingPlayer=(editingPlayer===id?'':id);render()}
 function adminSetCat(pid,catKey){
+  if(S.st!=='lobby')return alert('لا يمكن تغيير التخصص بعد بداية المسابقة.');
   if(!catKey)return;
   const takenBy=Object.keys(S.p||{}).find(id=>id!==pid && S.p[id].c===catKey);
   if(takenBy)return alert(`هذا الفرع محجوز حاليًا لـ ${S.p[takenBy].n}`);
@@ -380,16 +388,28 @@ function render(){
   let h=`<h1>🧩 الأرض لنا</h1><p class="note">الغرفة <b>${room}</b> · ${allIds.length} داخل الغرفة · ${ps.length} جاهز</p>`;
   if(st=='lobby'){
     const tk={};ps.forEach(i=>tk[p[i].c]=i);
+    const activeIds=contestants();
+    const amAdminOnly=host && p[me] && p[me].play===0;
 
-    // واجهة الأدمن: مراقبة المتسابقين + الفرع المختار + تعديل التخصص + طرد
+    // واجهة الأدمن: اختيار دور الأدمن (تحكم فقط أو تحكم ومشاركة) + مراقبة المتسابقين + تعديل التخصص + طرد
     if(host){
       h+=`<div class="c">
-        <div class="step-title"><span>لوحة الأدمن · المتسابقون (${allIds.length})</span></div>
+        <div class="step-title"><span>دورك في هذه الجولة (الأدمن)</span></div>
+        <div class="pacts" style="gap:8px">
+          <button class="${!amAdminOnly?'p':'sec'}" style="flex:1;margin:0" onclick="setAdminPlay(1)">🎮 تحكم + مشاركة كمتسابق</button>
+          <button class="${amAdminOnly?'p':'sec'}" style="flex:1;margin:0" onclick="setAdminPlay(0)">🛡️ أدمن فقط (تحكم فقط)</button>
+        </div>
+        <p class="note">${amAdminOnly?'أنت الآن في وضع <b>التحكم فقط</b> ولن تظهر على اللوحة أو في القرعة.':'أنت الآن تشارك كمتسابق مع احتفاظك بصلاحيات التحكم.'}</p>
+      </div>`;
+
+      h+=`<div class="c">
+        <div class="step-title"><span>لوحة الأدمن · المتسابقون (${activeIds.length})</span></div>
         <ul class="plist">${allIds.map(i=>{
+          const isAdminOnly=p[i].adm && p[i].play===0;
           const hasCat=!!p[i].c;
           const isEdit=editingPlayer===i;
           let editHtml='';
-          if(isEdit){
+          if(isEdit && !isAdminOnly){
             const optsHtml=Object.keys(GROUPS).map(main=>
               `<optgroup label="${esc(main)}">`+
               GROUPS[main].map(key=>{
@@ -410,10 +430,10 @@ function render(){
           return`<li>
             <div class="prow">
               <span><b>${esc(p[i].n)}</b>${p[i].adm?' (أدمن)':''}</span>
-              <span class="badge ${hasCat?'ok':'warn'}">${hasCat?esc(catLabel(p[i].c)):'لم يختر بعد'}</span>
+              <span class="badge ${isAdminOnly?'':hasCat?'ok':'warn'}">${isAdminOnly?'تحكم فقط (لا يشارك)':hasCat?esc(catLabel(p[i].c)):'لم يختر بعد'}</span>
             </div>
             <div class="pacts">
-              <button class="sec sm" onclick="toggleEdit('${esc(i)}')">تغيير التخصص</button>
+              ${!isAdminOnly?`<button class="sec sm" onclick="toggleEdit('${esc(i)}')">تغيير التخصص</button>`:''}
               ${i!==me?`<button class="danger" onclick="kickPlayer('${esc(i)}')">طرد</button>`:''}
             </div>
             ${editHtml}
@@ -424,6 +444,7 @@ function render(){
 
     // اختيار المتسابق مباشرة من كامل أصناف questions.txt (خطوة 1: الرئيسي، خطوة 2: الفرع الدقيق)
     const mainNames=Object.keys(GROUPS);
+    if(!amAdminOnly){
     h+=`<div class="c">
       <div class="step-title"><span>اختر تخصصك (الخطوة 1: الصنف الرئيسي)</span>${p[me]&&p[me].c?`<span class="badge ok">${esc(catLabel(p[me].c))}</span>`:''}</div>`;
     if(!mainNames.length){
@@ -444,11 +465,12 @@ function render(){
       }
     }
     h+=`</div>`;
+    }
 
     if(host){
-      const okStart = ps.length>=2 && ps.length===allIds.length;
-      h+=`<button class="p" ${okStart?'':'disabled'} onclick="begin()">ابدأ اللعبة (${ps.length}/${allIds.length} جاهز)</button>`;
-      if(!okStart) h+=`<p class="note">لبدء اللعبة: يجب أن يكون هناك لاعبان على الأقل، وأن يختار كل متسابق تخصصه.</p>`;
+      const okStart = ps.length>=2 && ps.length===activeIds.length;
+      h+=`<button class="p" ${okStart?'':'disabled'} onclick="begin()">ابدأ اللعبة (${ps.length}/${activeIds.length} متسابق جاهز)</button>`;
+      if(!okStart) h+=`<p class="note">لبدء اللعبة: يجب أن يكون هناك متسابقان على الأقل، وأن يختار كل متسابق مشارك تخصصه.</p>`;
     }
   }
   else if(st=='duel'&&S.d){
