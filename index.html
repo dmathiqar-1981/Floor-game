@@ -15,15 +15,17 @@
   }
 }
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:620px;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,-apple-system,sans-serif;padding:16px}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,-apple-system,sans-serif;padding:16px}
 h1{margin:6px 0 8px;font-size:26px;letter-spacing:-.2px}
-button,input{font:inherit;color:var(--fg);width:100%;padding:12px 14px;margin:5px 0;border-radius:12px;border:1px solid var(--ln);background:var(--cd);transition:background .15s,border-color .15s,opacity .15s}
+button,input,select{font:inherit;color:var(--fg);width:100%;padding:11px 13px;margin:5px 0;border-radius:12px;border:1px solid var(--ln);background:var(--cd);transition:background .15s,border-color .15s,opacity .15s}
 button{cursor:pointer}
 button:hover:not(:disabled){border-color:var(--ac)}
 button.p{background:var(--ac);color:#fff;border:0;font-weight:700}
 button.p:hover:not(:disabled){background:var(--ac-hover)}
 button:disabled{opacity:.48;cursor:not-allowed}
 button.sec{background:transparent;border:1px solid var(--ln)}
+button.danger{background:var(--bad);color:#fff;border:0;padding:6px 10px;font-size:13px;width:auto;margin:0}
+button.sm{padding:6px 10px;font-size:13px;width:auto;margin:0}
 .c{background:var(--cd);border:1px solid var(--ln);border-radius:14px;padding:14px;margin:10px 0}
 #g{display:grid;gap:7px;direction:ltr}
 .x{aspect-ratio:1;border:2px solid transparent;border-radius:12px;color:#fff;font-size:11px;padding:5px;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;line-height:1.25}
@@ -43,7 +45,9 @@ button.sec{background:transparent;border:1px solid var(--ln)}
 .step-title{font-weight:700;font-size:15px;margin:6px 0 8px;display:flex;align-items:center;justify-content:space-between}
 .sub-box{margin-top:10px;padding:10px;border-radius:12px;background:var(--ac-soft);border:1px dashed var(--ac)}
 .plist{list-style:none;padding:0;margin:6px 0}
-.plist li{display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border:1px solid var(--ln);border-radius:10px;margin:5px 0;font-size:15px;background:var(--bg)}
+.plist li{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--ln);border-radius:12px;margin:6px 0;font-size:15px;background:var(--bg)}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .badge{font-size:12px;padding:3px 9px;border-radius:12px;background:var(--ln);color:var(--fg)}
 .badge.ok{background:var(--ok);color:#fff}
 .badge.warn{background:var(--warn);color:#fff}
@@ -56,6 +60,7 @@ button.sec{background:transparent;border:1px solid var(--ln)}
 .home-head{text-align:center;margin:18px 0 12px}
 .home-head p{margin:4px 0 0;opacity:.75;font-size:15px}
 .divider{border:0;border-top:1px solid var(--ln);margin:14px 0}
+.edit-box{padding:8px;border-radius:10px;background:var(--ac-soft);border:1px dashed var(--ac);display:flex;flex-direction:column;gap:6px}
 </style></head><body><div id="a"></div><canvas id="fx"></canvas>
 <script>
 // ===== إعداد: رابط قاعدة بيانات Firebase وملف الأسئلة =====
@@ -68,7 +73,7 @@ const DIM=n=>n<=2?[2,1]:n<=4?[2,2]:n<=6?[3,2]:n<=9?[3,3]:n<=12?[4,3]:n<=16?[4,4]
 const SV={".sv":"timestamp"},now=()=>Date.now()+off;
 const DUEL_SEC=45;
 let room,me=ls('fid')||ls('fid',Math.random().toString(36).slice(2,8)),S=null,off=0,Q={},GROUPS={},ALL=[],last='',es,poll,anim=0,sent=0,busy=0,again_=0;
-let myMain='',adminMain='',lastTickSec=null;
+let myMain='',editingPlayer='',lastTickSec=null,introPlayed=false;
 
 // ألوان مربعات هادئة ومريحة للعين
 const col=i=>`hsl(${(Object.keys(S.p||{}).sort().indexOf(i)*53+155)%360},34%,36%)`;
@@ -93,6 +98,18 @@ function tone(freq,dur,type='sine',vol=0.16,delay=0,slideTo=null){
     o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+0.02);
   }catch(e){}
 }
+// صوت افتتاحي درامي مستوحى من برامج المسابقات التلفزيونية (The Floor)
+function sfxIntro(){
+  // ضربة عميقة (Sub-bass pulse)
+  tone(65.4,0.9,'sawtooth',0.14,0,48);
+  tone(98.0,0.7,'triangle',0.18,0);
+  // تدرج صاعد مشوّق
+  [130.8,196.0,261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.28,'triangle',0.14,0.12+i*0.09));
+  // ختمة مشرقة
+  tone(523.3,0.65,'triangle',0.2,0.72);
+  tone(659.3,0.65,'sine',0.16,0.72);
+  tone(784.0,0.75,'triangle',0.18,0.72);
+}
 // 1- بداية اللعبة
 function sfxStart(){[261.6,329.6,392.0,523.3].forEach((f,i)=>tone(f,0.22,'triangle',0.18,i*0.11))}
 // 2- إجابة صحيحة
@@ -112,7 +129,18 @@ function sfxTick(urgent){
   }
 }
 
-// ---- تحميل الأسئلة (يدعم الصيغة الدقيقة: الصنف|الفرع|المستوى|السؤال|صح|خطأ|خطأ|خطأ)
+// تشغيل الصوت الافتتاحي عند فتح اللعبة أو أول تفاعل (لتجاوز سياسة المتصفح لمنع التشغيل التلقائي)
+function tryPlayIntro(){
+  if(introPlayed)return;
+  try{
+    const c=au();
+    if(c.state==='running'){introPlayed=true;sfxIntro();}
+  }catch(e){}
+}
+document.addEventListener('pointerdown',tryPlayIntro,{once:true});
+document.addEventListener('keydown',tryPlayIntro,{once:true});
+
+// ---- تحميل الأسئلة (الصيغة الدقيقة: الصنف|الفرع|المستوى|السؤال|صح|خطأ|خطأ|خطأ)
 async function loadQ(){
   const t=await fetch(TXT+'?'+Date.now(),{cache:'no-store'}).then(r=>r.text());
   Q={};GROUPS={};
@@ -134,7 +162,7 @@ async function loadQ(){
   ALL=Object.keys(Q);
 }
 
-// ---- الصفحة الرئيسية الاحترافية (بدون شريط تجربة الأصوات)
+// ---- الصفحة الرئيسية الاحترافية
 function home(m){
   A.innerHTML=`
     <div class="home-head">
@@ -153,6 +181,7 @@ function home(m){
   const h=location.hash.slice(1);
   if(/^\d{4}$/.test(h))rc.value=h;
   if(m)msg(m);
+  tryPlayIntro();
 }
 
 async function enter(nw){
@@ -160,7 +189,9 @@ async function enter(nw){
   ls('n',n);room=nw?String(1000+Math.random()*9000|0):rc.value.trim();
   if(!/^\d{4}$/.test(room))return msg('رمز الغرفة غير صحيح');
   try{
-    au();await loadQ();
+    au();
+    if(!introPlayed){introPlayed=true;sfxIntro();}
+    await loadQ();
     if(nw)await api('PUT','',{host:me,st:'lobby',p:{[me]:{n,adm:1}}});
     else{const r=await api('GET','');if(!r)return msg('الغرفة غير موجودة');await api('PATCH','/p/'+me,{n})}
     const t0=Date.now(),sv=await api('PUT','/clk/'+me,SV);off=sv-(t0+Date.now())/2;
@@ -175,6 +206,10 @@ function tick(){
   return api('GET','').then(r=>{
     busy=0;
     if(!r){if(S){S=null;clearInterval(poll);if(es)es.close();location.hash='';home('أُغلقت الغرفة')}return}
+    // إذا تم طردي من الغرفة
+    if(r.p && !r.p[me] && S && S.host!==me){
+      S=null;clearInterval(poll);if(es)es.close();location.hash='';home('تمت إزالتك من الغرفة من قِبل الأدمن');return;
+    }
     const j=JSON.stringify(r);
     if(j!=last){last=j;const o=S;S=r;S.C=Array.isArray(r.cells)?r.cells:Object.values(r.cells||{});onState(o)}
     if(again_){again_=0;tick()}
@@ -206,8 +241,9 @@ function gridH(hi){
   const ch=S.st=='chal'&&S.cur==me?chal():[];
   return S.C.map((x,i)=>{
     if(!x.o)return'<button class="x w" disabled></button>';
+    const pName=S.p[x.o]?S.p[x.o].n:'؟';
     const can=ch.includes(i);
-    return`<button class="x${i==hi?' h':''}${can?' k':''}${S.st=='chal'&&!can&&x.o!=S.cur?' d':''}" style="background:${col(x.o)}" ${can?`onclick="go(${i})"`:'disabled'}><b>${esc(S.p[x.o].n)}</b><span>${esc(catLabel(x.cat))}</span></button>`;
+    return`<button class="x${i==hi?' h':''}${can?' k':''}${S.st=='chal'&&!can&&x.o!=S.cur?' d':''}" style="background:${col(x.o)}" ${can?`onclick="go(${i})"`:'disabled'}><b>${esc(pName)}</b><span>${esc(catLabel(x.cat))}</span></button>`;
   }).join('');
 }
 
@@ -221,7 +257,8 @@ function spin(){
 }
 
 function pickGo(){
-  const al=[...new Set(S.C.filter(x=>x.o&&x.o!=S.last).map(x=>x.o))];
+  const al=[...new Set(S.C.filter(x=>x.o&&x.o!=S.last&&S.p[x.o]).map(x=>x.o))];
+  if(!al.length)return;
   let pool=al.filter(o=>!(S.played||{})[o]);if(!pool.length)pool=al;
   send({st:'spin',spin:{w:pool[Math.random()*pool.length|0],k:Math.random()}});
 }
@@ -266,14 +303,14 @@ function pass(){
 function endD(k){
   const d=S.d;if(sent==d.ts)return;sent=d.ts;lastTickSec=null;
   const wp=k?d.a:d.b,lp=k?d.b:d.a,C=S.C.map(x=>x.o==lp?{...x,o:wp}:x),stk=wp==d.a?(S.stk||0)+1:0;
-  const o={d:null,cells:C,cur:'',stk,msg:`${S.p[wp].n} فاز وضمّ مربعات ${S.p[lp].n}.`,hold:wp};
+  const o={d:null,cells:C,cur:'',stk,msg:`${(S.p[wp]||{}).n||'اللاعب'} فاز وضمّ مربعات ${(S.p[lp]||{}).n||'خصمه'}.`,hold:wp};
   if(C.every(x=>!x.o||x.o==wp)){o.st='end';o.win=wp}
   else if(stk>=2){o.st='pick';o.last=wp;o.stk=0;o.msg+=' انتهى حقه في دورين متتاليين.'}
   else{o.st='choice';o.cur=wp}
   send(o);
 }
 function keep(){send({st:'chal'})}
-function giveUp(){send({st:'pick',last:S.cur,cur:'',stk:0,msg:S.p[S.cur].n+' تنازل.'})}
+function giveUp(){send({st:'pick',last:S.cur,cur:'',stk:0,msg:(S.p[S.cur]||{}).n+' تنازل.'})}
 
 setInterval(()=>{
   if(!S||S.st!='duel'||!S.d)return;
@@ -291,14 +328,44 @@ setInterval(()=>{
   if(r<=0&&(tp()==me||S.host==me&&r<-2))endD(k);
 },180);
 
-// ---- إدارة اللوبي والأصناف المتدرجة (الرئيسي ثم الفرعي الدقيق)
-function setAdminMain(m){adminMain=(adminMain===m?'':m);render()}
+// ---- إدارة الاختيار المباشر للمتسابق + صلاحيات الأدمن (تعديل تخصص + طرد)
 function setMyMain(m){myMain=(myMain===m?'':m);render()}
-function tc(i){
-  const c=ALL[i],cats=Object.values(S.cats||{});
-  send({cats:cats.includes(c)?cats.filter(x=>x!=c):[...cats,c]});
+function pc(catKey){
+  // منع حجز فرع اختاره لاعب آخر
+  const takenBy=Object.keys(S.p||{}).find(id=>id!==me && S.p[id].c===catKey);
+  if(takenBy)return alert('هذا الفرع محجوز من قِبل متسابق آخر.');
+  send({['p/'+me+'/c']:catKey});
 }
-function pc(catKey){send({['p/'+me+'/c']:catKey})}
+function toggleEdit(id){editingPlayer=(editingPlayer===id?'':id);render()}
+function adminSetCat(pid,catKey){
+  if(!catKey)return;
+  const takenBy=Object.keys(S.p||{}).find(id=>id!==pid && S.p[id].c===catKey);
+  if(takenBy)return alert(`هذا الفرع محجوز حاليًا لـ ${S.p[takenBy].n}`);
+  editingPlayer='';
+  send({['p/'+pid+'/c']:catKey});
+}
+function kickPlayer(pid){
+  const target=S.p[pid];
+  if(!target)return;
+  if(!confirm(`هل تريد طرد المتسابق «${target.n}» من الغرفة؟`))return;
+  if(S.st==='lobby'){
+    send({['p/'+pid]:null});
+  }else{
+    // أثناء اللعب: تفريغ مربعاته والعودة للاختيار إذا كان طرفًا في الدور أو المواجهة
+    const C=(S.C||[]).map(x=>x.o===pid?{o:''}:x);
+    const activeOwners=[...new Set(C.filter(x=>x.o && x.o!==pid).map(x=>x.o))];
+    const patch={['p/'+pid]:null,cells:C,msg:`تمت إزالة ${target.n} من اللعبة.`};
+    if(activeOwners.length===1){
+      patch.st='end';patch.win=activeOwners[0];patch.d=null;patch.cur='';
+    }else if(S.d && (S.d.a===pid || S.d.b===pid)){
+      patch.st='pick';patch.d=null;patch.cur='';patch.stk=0;
+    }else if(S.cur===pid || (S.spin && S.spin.w===pid)){
+      patch.st='pick';patch.cur='';patch.stk=0;
+    }
+    send(patch);
+  }
+}
+
 function begin(){
   const ids=pl(),n=ids.length,[c,r]=DIM(n),o=sh([...ids]),C=[];
   for(let i=0;i<c*r;i++)C.push(i<n?{o:o[i],cat:S.p[o[i]].c}:{o:''});
@@ -312,89 +379,119 @@ function render(){
   const host=S.host==me,p=S.p||{},allIds=allPlayers(),ps=pl(),st=S.st;
   let h=`<h1>🧩 الأرض لنا</h1><p class="note">الغرفة <b>${room}</b> · ${allIds.length} داخل الغرفة · ${ps.length} جاهز</p>`;
   if(st=='lobby'){
-    const cats=Object.values(S.cats||{}),tk={};ps.forEach(i=>tk[p[i].c]=i);
+    const tk={};ps.forEach(i=>tk[p[i].c]=i);
+
+    // واجهة الأدمن: مراقبة المتسابقين + الفرع المختار + تعديل التخصص + طرد
     if(host){
-      const need=Math.max(2,allIds.length);
       h+=`<div class="c">
-        <div class="step-title"><span>قائمة المتسابقين الداخلين (${allIds.length})</span></div>
-        <ul class="plist">${allIds.map(i=>`<li><span>${esc(p[i].n)}${p[i].adm?' (أدمن)':''}</span><span class="badge ${p[i].c?'ok':'warn'}">${p[i].c?esc(catLabel(p[i].c)):'لم يختر بعد'}</span></li>`).join('')}</ul>
-        <p class="note">المطلوب للأصناف المتاحة: <b>${need}</b> فرع دقيق على الأقل (المفعّل حاليًا: <b>${cats.length}</b>).</p>
+        <div class="step-title"><span>لوحة الأدمن · المتسابقون (${allIds.length})</span></div>
+        <ul class="plist">${allIds.map(i=>{
+          const hasCat=!!p[i].c;
+          const isEdit=editingPlayer===i;
+          let editHtml='';
+          if(isEdit){
+            const optsHtml=Object.keys(GROUPS).map(main=>
+              `<optgroup label="${esc(main)}">`+
+              GROUPS[main].map(key=>{
+                const sub=key.split('::')[1],lbl=sub==='عام'?main:sub;
+                const taken=tk[key] && tk[key]!==i;
+                return`<option value="${esc(key)}"${p[i].c===key?' selected':''}${taken?' disabled':''}>${esc(lbl)}${taken?' (محجوز)':''}</option>`;
+              }).join('')+`</optgroup>`
+            ).join('');
+            editHtml=`<div class="edit-box">
+              <div class="note" style="font-weight:700">تعديل تخصص «${esc(p[i].n)}»:</div>
+              <select onchange="adminSetCat('${esc(i)}',this.value)">
+                <option value="">-- اختر التخصص الدقيق --</option>
+                ${optsHtml}
+              </select>
+              <button class="sec sm" onclick="toggleEdit('${esc(i)}')">إلغاء</button>
+            </div>`;
+          }
+          return`<li>
+            <div class="prow">
+              <span><b>${esc(p[i].n)}</b>${p[i].adm?' (أدمن)':''}</span>
+              <span class="badge ${hasCat?'ok':'warn'}">${hasCat?esc(catLabel(p[i].c)):'لم يختر بعد'}</span>
+            </div>
+            <div class="pacts">
+              <button class="sec sm" onclick="toggleEdit('${esc(i)}')">تغيير التخصص</button>
+              ${i!==me?`<button class="danger" onclick="kickPlayer('${esc(i)}')">طرد</button>`:''}
+            </div>
+            ${editHtml}
+          </li>`;
+        }).join('')}</ul>
       </div>`;
-      // اختيار الأدمن بنظام متدرج: الصنف الرئيسي أولًا ثم إظهار فروعه
-      const mainNames=Object.keys(GROUPS);
-      h+=`<div class="c">
-        <div class="step-title"><span>إتاحة الأصناف (اختر الصنف الرئيسي لإظهار فروعه)</span></div>
-        <div>${mainNames.map(m=>{
-          const count=GROUPS[m].filter(k=>cats.includes(k)).length;
-          return`<span class="chip${adminMain===m?' sel':''}" onclick="setAdminMain('${esc(m).replace(/'/g,"\\'")}')">${esc(m)}${count?` (${count})`:''}</span>`;
-        }).join('')}</div>`;
-      if(adminMain && GROUPS[adminMain]){
-        h+=`<div class="sub-box">
-          <div class="note" style="font-weight:700;margin-bottom:6px">فروع «${esc(adminMain)}» الدقيقة:</div>
-          ${GROUPS[adminMain].map(key=>{
-            const idx=ALL.indexOf(key),on=cats.includes(key),sub=key.split('::')[1];
-            return`<span class="chip${on?' sel':''}" onclick="tc(${idx})">${esc(sub==='عام'?adminMain:sub)} (${Q[key].length})</span>`;
-          }).join('')}
-        </div>`;
-      }
-      h+=`</div>`;
     }
 
-    // اختيار المتسابق بنظام متدرج: تظهر الأصناف الرئيسية أولًا، وبعد اختيار أحدها تظهر الفروع الدقيقة
-    const availByMain={};
-    cats.forEach(c=>{const m=c.split('::')[0];(availByMain[m]=availByMain[m]||[]).push(c)});
-    const availMains=Object.keys(availByMain);
+    // اختيار المتسابق مباشرة من كامل أصناف questions.txt (خطوة 1: الرئيسي، خطوة 2: الفرع الدقيق)
+    const mainNames=Object.keys(GROUPS);
     h+=`<div class="c">
-      <div class="step-title"><span>اختر صنفك (الخطوة 1: الصنف الرئيسي)</span>${p[me]&&p[me].c?`<span class="badge ok">${esc(catLabel(p[me].c))}</span>`:''}</div>`;
-    if(!availMains.length){
-      h+=`<p class="note">بانتظار الأدمن لتفعيل الأصناف.</p>`;
+      <div class="step-title"><span>اختر تخصصك (الخطوة 1: الصنف الرئيسي)</span>${p[me]&&p[me].c?`<span class="badge ok">${esc(catLabel(p[me].c))}</span>`:''}</div>`;
+    if(!mainNames.length){
+      h+=`<p class="note">جاري تحميل الأصناف...</p>`;
     }else{
-      if(myMain && !availByMain[myMain]) myMain='';
-      h+=`<div>${availMains.map(m=>`<span class="chip${myMain===m?' sel':''}" onclick="setMyMain('${esc(m).replace(/'/g,"\\'")}')">${esc(m)}</span>`).join('')}</div>`;
-      if(myMain && availByMain[myMain]){
+      if(myMain && !GROUPS[myMain]) myMain='';
+      h+=`<div>${mainNames.map(m=>`<span class="chip${myMain===m?' sel':''}" onclick="setMyMain('${esc(m).replace(/'/g,"\\'")}')">${esc(m)}</span>`).join('')}</div>`;
+      if(myMain && GROUPS[myMain]){
         h+=`<div class="sub-box">
           <div class="note" style="font-weight:700;margin-bottom:6px">الخطوة 2: اختر الفرع الدقيق من «${esc(myMain)}»:</div>
-          ${availByMain[myMain].map(c=>{
+          ${GROUPS[myMain].map(c=>{
             const t=tk[c],mine=t==me,sub=c.split('::')[1],label=sub==='عام'?myMain:sub;
             return`<span class="chip${mine?' sel':''}${t&&!mine?' dim':''}" ${t&&!mine?'':`onclick="pc('${esc(c).replace(/'/g,"\\'")}')"`}>${esc(label)}${t?' · '+esc(p[t].n):''}</span>`;
           }).join('')}
         </div>`;
       }else{
-        h+=`<p class="note" style="margin-top:8px">اضغط على أحد الأصناف الرئيسية أعلاه لتظهر لك فروعه الدقيقة.</p>`;
+        h+=`<p class="note" style="margin-top:8px">اضغط على أي صنف رئيسي أعلاه لتظهر لك فروعه الدقيقة.</p>`;
       }
     }
     h+=`</div>`;
 
     if(host){
-      const okStart = ps.length>=2 && cats.length>=allIds.length && ps.length===allIds.length;
+      const okStart = ps.length>=2 && ps.length===allIds.length;
       h+=`<button class="p" ${okStart?'':'disabled'} onclick="begin()">ابدأ اللعبة (${ps.length}/${allIds.length} جاهز)</button>`;
-      if(!okStart) h+=`<p class="note">لبدء اللعبة: لاعبان على الأقل، وتغطية عدد الفروع لعدد المتسابقين، واختيار كل متسابق لفرعه الدقيق.</p>`;
+      if(!okStart) h+=`<p class="note">لبدء اللعبة: يجب أن يكون هناك لاعبان على الأقل، وأن يختار كل متسابق تخصصه.</p>`;
     }
   }
   else if(st=='duel'&&S.d){
     const d=S.d,pi=tp();
     h+=`<div id="duel" class="c">
-      <div id="who" style="background:${col(pi)}">دور: ${esc(p[pi].n)}</div>
+      <div id="who" style="background:${col(pi)}">دور: ${esc((p[pi]||{}).n||'')}</div>
       <div class="t">
-        <div id="tb0" class="${d.turn?'':'on'}">${esc(p[d.a].n)}<b id="t0">${Math.max(0,rem(0)).toFixed(1)}</b></div>
-        <div id="tb1" class="${d.turn?'on':''}">${esc(p[d.b].n)}<b id="t1">${Math.max(0,rem(1)).toFixed(1)}</b></div>
+        <div id="tb0" class="${d.turn?'':'on'}">${esc((p[d.a]||{}).n||'')}<b id="t0">${Math.max(0,rem(0)).toFixed(1)}</b></div>
+        <div id="tb1" class="${d.turn?'on':''}">${esc((p[d.b]||{}).n||'')}<b id="t1">${Math.max(0,rem(1)).toFixed(1)}</b></div>
       </div>
       <p style="text-align:center;margin:4px;font-weight:700;color:var(--ac)">التصنيف الدقيق: ${esc(catLabel(d.cat))}</p>
       <h2 style="text-align:center;margin:10px 0">${esc(d.q.q)}</h2>
       ${d.q.o.map((o,i)=>`<button ${pi==me?`onclick="ans(${i})"`:'disabled'}>${esc(o)}</button>`).join('')}
       ${pi==me?'<button class="sec" onclick="pass()">⏭ باس (−3 ثوانٍ)</button>':''}
     </div>`;
+    if(host){
+      h+=`<div class="c">
+        <div class="step-title"><span>إدارة المواجهة (الأدمن)</span></div>
+        <div class="pacts">
+          ${d.a!==me?`<button class="danger" onclick="kickPlayer('${esc(d.a)}')">طرد ${esc((p[d.a]||{}).n||'')}</button>`:''}
+          ${d.b!==me?`<button class="danger" onclick="kickPlayer('${esc(d.b)}')">طرد ${esc((p[d.b]||{}).n||'')}</button>`:''}
+        </div>
+      </div>`;
+    }
   }
   else if(st=='end'){
-    h+=`<div class="c" style="text-align:center"><h1>${esc((p[S.win]||{}).n||'')}</h1><p>جمع كل المربعات! 🏆</p>${host?'<button class="p" onclick="again()">لعبة جديدة بنفس الأصناف</button>':''}</div>`;
+    h+=`<div class="c" style="text-align:center"><h1>${esc((p[S.win]||{}).n||'')}</h1><p>جمع كل المربعات! 🏆</p>${host?'<button class="p" onclick="again()">لعبة جديدة</button>':''}</div>`;
   }
   else{
     const mine=S.cur==me;let m=S.msg?esc(S.msg)+'<br>':'';
-    m+=st=='pick'?(host?'اضغط «اختيار» لتحديد المتسابق':'بانتظار الأدمن لاختيار المتسابق'):st=='spin'?'جارٍ الاختيار…':st=='choice'?(mine?'هل تستمر أم تتنازل؟':`${esc(p[S.cur].n)} يقرّر…`):(mine?'دورك: اختر مربعًا مضيئًا':`دور ${esc(p[S.cur].n)}`);
+    m+=st=='pick'?(host?'اضغط «اختيار» لتحديد المتسابق':'بانتظار الأدمن لاختيار المتسابق'):st=='spin'?'جارٍ الاختيار…':st=='choice'?(mine?'هل تستمر أم تتنازل؟':`${esc((p[S.cur]||{}).n||'')} يقرّر…`):(mine?'دورك: اختر مربعًا مضيئًا':`دور ${esc((p[S.cur]||{}).n||'')}`);
     h+=`<div class="c" style="font-weight:600">${m}</div><div id="g" style="grid-template-columns:repeat(${S.cols},1fr)">${gridH()}</div>`;
     if(st=='pick'&&host)h+='<button class="p" onclick="pickGo()">🎲 اختيار</button>';
     if(st=='choice'&&mine)h+='<button class="p" onclick="keep()">▶ أستمر في التحدّي</button><button class="sec" onclick="giveUp()">↩ أتنازل لمتسابق جديد</button>';
     h+=`<div style="margin-top:8px">${ps.map(i=>`<span class="chip" style="background:${col(i)};color:#fff;border-color:transparent">${esc(p[i].n)} · ${S.C.filter(x=>x.o==i).length}</span>`).join('')}</div>`;
+    if(host){
+      const others=allIds.filter(i=>i!==me);
+      if(others.length){
+        h+=`<div class="c"><div class="step-title"><span>مراقبة الغرفة (طرد متسابق)</span></div>
+          <div class="pacts">${others.map(i=>`<button class="danger" onclick="kickPlayer('${esc(i)}')">طرد ${esc(p[i].n)}</button>`).join('')}</div>
+        </div>`;
+      }
+    }
   }
   if(host)h+='<button class="sec" onclick="closeRoom()">إغلاق الغرفة</button>';
   A.innerHTML=h;
