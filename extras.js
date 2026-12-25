@@ -151,4 +151,16 @@ enter=async nw=>{
     await enter0(1);
   }catch(e){msg('تعذّر الاتصال')}finally{Math.random=rnd}
 };
+// تباين الألوان: خلفية الاحتفال تأخذ نصاً فاتحاً ثم تعود لطبيعتها
+const fix=document.createElement('style');
+fix.textContent=`body.party{--fg:#f5f3ee;--cd:#252826;--ln:#555b57;--ac:#8cc4ae;color:var(--fg)}
+.ag .right{background:#1e7e34;color:#fff}
+@media(prefers-color-scheme:dark){button.p,button.danger,.chip.sel,.badge.ok,.badge.warn{color:#111}}
+body.party button.p{color:#111}`;
+document.head.appendChild(fix);
+const calm=()=>{document.body.classList.remove('party');document.body.style.background=''};
+const home0=home;
+home=m=>{calm();home0(m)};
+const render1=render;
+render=()=>{if(S.st=='end')document.body.classList.add('party');else calm();render1()};
 })();
