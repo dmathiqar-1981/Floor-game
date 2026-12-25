@@ -141,7 +141,18 @@ onState=o=>{
 // لا تمسح غرفة قائمة عند تكرار الرمز
 const enter0=enter;
 enter=async nw=>{
-  if(!nw)return enter0(0);
+  if(!nw){
+    // منع تكرار الاسم داخل الغرفة
+    const norm=s=>String(s||'').trim().replace(/\s+/g,' ').replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').toLowerCase();
+    const n=norm(nm.value);room=rc.value.trim();
+    if(n&&/^\d{4}$/.test(room)){
+      try{
+        const r=await api('GET','');
+        if(r&&Object.entries(r.p||{}).some(([i,x])=>i!==me&&norm(x.n)===n))return msg('هذا الاسم مستخدم في الغرفة، اختر اسمًا آخر');
+      }catch(e){return msg('تعذّر الاتصال')}
+    }
+    return enter0(0);
+  }
   const rnd=Math.random;
   try{
     for(let t=0;t<5;t++){
